@@ -2,6 +2,7 @@ import java.util.Scanner;
 
 public class TaskController {
     private final TaskListModel model;
+    private final CommandHistory history = new CommandHistory();
     private final Scanner scanner = new Scanner(System.in);
     private boolean running = true;
 
@@ -26,7 +27,7 @@ public class TaskController {
                     if (rest.isEmpty()) {
                         printHelp();
                     } else {
-                        model.addTask(rest);
+                        history.run(new AddTaskCommand(model, rest));
                     }
                 }
                 case "done" -> {
@@ -34,7 +35,7 @@ public class TaskController {
                     if (index == null) {
                         printHelp();
                     } else {
-                        model.setDone(index, true);
+                        history.run(new DoneCommand(model, index));
                     }
                 }
                 case "remove" -> {
@@ -42,9 +43,11 @@ public class TaskController {
                     if (index == null) {
                         printHelp();
                     } else {
-                        model.removeTask(index);
+                        history.run(new RemoveTaskCommand(model, index));
                     }
                 }
+                case "undo" -> history.undo();
+                case "redo" -> history.redo();
                 case "quit" -> running = false;
                 default -> printHelp();
             }
@@ -65,6 +68,6 @@ public class TaskController {
     }
 
     private void printHelp() {
-        System.out.println("Commands: add <text> | done <n> | remove <n> | quit");
+        System.out.println("Commands: add <text> | done <n> | remove <n> | undo | redo | quit");
     }
 }

@@ -18,8 +18,14 @@ public class TaskListModel {
         notifyListeners();
     }
 
-    public void removeTask(int index) {
-        tasks.remove(index);
+    public Task removeTask(int index) {
+        Task removed = tasks.remove(index);
+        notifyListeners();
+        return removed;
+    }
+
+    public void insertTask(int index, Task task) {
+        tasks.add(index, task);
         notifyListeners();
     }
 
