@@ -1,0 +1,181 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.3in,top=0.2in,bottom=0.2in]{geometry}
+\usepackage{multicol}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+\newcommand{\secle}[1]{\noindent\textbf{\tiny #1}\par\noindent\rule{\linewidth}{0.3pt}}
+
+\newenvironment{code}[1][\tiny]{
+  \par\vspace{1pt}\begingroup#1\ttfamily
+  \setlength{\parindent}{0pt}
+  \setlength{\parskip}{0pt}
+}{
+  \endgroup\par\vspace{2pt}
+}
+
+\setlength{\itemsep}{0pt}
+\setlength{\topsep}{1pt}
+\setlength{\parsep}{0pt}
+
+\pagestyle{empty}
+
+\begin{document}
+
+\thispagestyle{empty}
+
+\begin{center}
+\textbf{\large SWE 2410: Design and Cloud Patterns --- Exam 2 Cheat Sheet}
+\end{center}
+
+\vspace{-2pt}
+\begin{multicols}{3}
+\tiny
+
+\secle{Observer Pattern}
+\begin{itemize}
+\item One-to-many dependency: when one object changes state, all dependents notified and updated
+\item Two interfaces: \textbf{Subject} and \textbf{Observer}
+\item \textbf{Subject}: holds list of Observers; \texttt{registerObserver}, \texttt{removeObserver}, \texttt{notifyObservers}; state-update calls \texttt{notifyObservers()}
+\item \textbf{Observer}: single method \texttt{update(...)}; may hold reference back to Subject to unregister
+\item Weather station: sensors $\rightarrow$ \texttt{WeatherData} (Subject); displays are Observers
+\item Subject selection: what is responsible for changing state info (place, container, or concept)
+\end{itemize}
+
+\begin{code}
+class WeatherData implements Subject {
+    List<Observer> observers = new ArrayList<>();
+    double temperature, humidity, pressure;
+    public void registerObserver(Observer o) { observers.add(o); }
+    public void removeObserver(Observer o) { observers.remove(o); }
+    public void notifyObservers() {
+        for (Observer o : observers)
+            o.update(temperature, humidity, pressure);
+    }
+    public void setMeasurements(double t, double h, double p) {
+        temperature = t; humidity = h; pressure = p; notifyObservers();
+    }
+}
+class CurrentConditionsDisplay implements Observer, DisplayElement {
+    private double temperature, humidity;
+    private WeatherData weatherData;
+    public CurrentConditionsDisplay(WeatherData wd) {
+        weatherData = wd; weatherData.registerObserver(this);
+    }
+    public void update(double t, double h, double p) {
+        temperature = t; humidity = h; display();
+    }
+    public void display() {
+        System.out.println("Current conditions: " + temperature
+            + "F degrees and " + humidity + "% humidity");
+    }
+    public void onDestroy() { weatherData.removeObserver(this); }
+}
+\end{code}
+
+\columnbreak
+
+\secle{Command Pattern}
+\begin{itemize}
+\item Encapsulates a request as an object; parameterizes clients; supports queuing, logging, undo
+\item \textbf{Command}: interface with \texttt{execute()}; optionally \texttt{undo()}
+\item \textbf{Receiver}: object that performs the action (e.g. \texttt{Light}, \texttt{TextDocument})
+\item \textbf{ConcreteCommand}: binds Receiver to action; \texttt{execute()} calls Receiver methods; stores state for rollback in \texttt{undo()}
+\item \textbf{Invoker}: stores Command references set by Client; may keep a stack for undo
+\item \textbf{Client}: creates ConcreteCommands and sets them on the Invoker
+\end{itemize}
+
+\begin{code}
+interface Command { void execute(); void undo(); }
+class TextDocument { // Receiver
+    private String text;
+    public void setText(String t) { text = t; }
+    public String getText() { return text; }
+    public void toUpperCase() { text = text.toUpperCase(); }
+    public void exclaim() { text = "!!!" + text + "!!!"; }
+}
+class UppercaseCommand implements Command {
+    private TextDocument doc; private String prevText;
+    public UppercaseCommand(TextDocument d) { doc = d; }
+    public void execute() { prevText = doc.getText(); doc.toUpperCase(); }
+    public void undo() { doc.setText(prevText); }
+}
+class TextEditor { // Invoker (history as stack)
+    private final ArrayDeque<Command> history = new ArrayDeque<>();
+    public void executeCommand(Command c) { c.execute(); history.push(c); }
+    public void undo() {
+        if (!history.isEmpty()) history.pop().undo();
+        else System.out.println("Nothing to undo.");
+    }
+}
+class MacroCommand implements Command {
+    private List<Command> commands;
+    public void execute() { for (Command c : commands) c.execute(); }
+    public void undo() { for (int i = commands.size()-1; i >= 0; i--)
+                             commands.get(i).undo(); } // reverse order
+}
+\end{code}
+
+\secle{Singleton Pattern}
+\begin{itemize}
+\item Ensures at most one instance of a class
+\item Java: \texttt{private static} unique instance; \textbf{private constructor}; static \texttt{getInstance()} lazily creates and returns instance
+\item Use case: shared settings (e.g. \texttt{SettingsManager} for game window configs)
+\item \textbf{Lazy initialization}: instance created first time it is needed (Singleton may be heavy)
+\item \textbf{Thread-safety issue}: two threads calling \texttt{getInstance()} simultaneously can both see \texttt{instance == null} and create two instances
+\item Fix: \texttt{synchronized} on \texttt{getInstance()} method (or block around null-check + creation)
+\end{itemize}
+
+\begin{code}
+public class SettingsManager {
+    private static SettingsManager instance;
+    private String fontSize, colorName;
+    private SettingsManager() { fontSize = "Medium"; colorName = "Black"; }
+    public synchronized static SettingsManager getInstance() {
+        if (instance == null) instance = new SettingsManager();
+        return instance;
+    }
+    // getters and setters
+}
+\end{code}
+
+\columnbreak
+
+\secle{Model View Controller (MVC)}
+\begin{itemize}
+\item Splits app into Model (data/logic), View (what user sees), Controller (handles input)
+\item Pure MVC: user sees Model state through View; Controller takes input $\rightarrow$ Model; Model updates and tells View to re-render
+\item Variant: Controller acts as intermediary between User, Model, and View
+\item Forest fire: tile = tree or empty; selecting a tree sets it on fire; advancing: burning $\rightarrow$ empty; tree neighboring fire $\rightarrow$ catches fire
+\item Core classes: \texttt{ForestFireModel}, \texttt{ForestFireController}, \texttt{ForestFireView}
+\item Benefits: separate responsibilities, independently testable, swappable/reusable; same Model supports console or GUI
+\end{itemize}
+
+\secle{Processes and Threads}
+\begin{itemize}
+\item \textbf{Process}: self-contained execution environment with private runtime resources (memory space); JVM usually runs as a single process
+\item \textbf{Thread}: lightweight process; exists within a process; shares memory and open files; every process has at least one thread
+\item \texttt{main()} is the primary thread in the JVM process
+\item Create \texttt{Thread} by extending \texttt{Thread} or implementing \texttt{Runnable}; \texttt{run()} executes
+\item \texttt{Thread.sleep(ms)}: pauses current thread (\texttt{InterruptedException})
+\item \texttt{t.start()}: starts thread calling \texttt{run()}
+\item \texttt{t.join()}: waits until \texttt{t} completes (or timeout ms)
+\item \texttt{t.interrupt()}: sets interrupt flag on \texttt{t} (indicates it should stop)
+\item Execution order is \textbf{not guaranteed}; threads may interleave
+\end{itemize}
+
+\secle{Concurrency Issues}
+\begin{itemize}
+\item Two threads manipulating same data $\rightarrow$ concurrency issues
+\item \texttt{c++} not atomic: retrieve $\rightarrow$ increment $\rightarrow$ store; lost updates possible
+\item \textbf{Happens-before}: guarantees writes by one statement visible to another; avoids memory consistency errors; one way: \texttt{synchronized}
+\item \textbf{Monitor/intrinsic lock}: every object has one; thread must acquire it to access object's fields
+\item \texttt{synchronized} method: acquires lock for object (Class for static); releases on return; blocks other threads
+\item \texttt{synchronized} block: \texttt{synchronized (obj) \{ ... \}}; use \texttt{this} (locks whole object) or dedicated lock object (finer-grained)
+\item Synchronized \texttt{increment()} makes counter correct (200000 instead of ~130k--178k)
+\end{itemize}
+
+\end{multicols}
+
+\end{document}
